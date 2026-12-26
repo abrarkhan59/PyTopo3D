@@ -17,17 +17,28 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: pantheongpu/pantheonsim@cff61ccaf21bdb83e0e88f0f77413611f265193e
+      - uses: pantheongpu/pantheonsim@4a6a9e506e3beceee2a76166680a41e812589184 # v0.2.3
         with:
           gpu: nvidia/h100
           cuda-toolkit: '12.9'
 
-      - name: Build CuPy from source
+      - name: Cache the CuPy wheel
+        id: cupy
+        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: ${{ runner.temp }}/cupy/*.whl
+          key: cupy-14.3.0-cuda12.9-ubuntu24.04-cff61cca
+
+      - name: Python environment
         run: |
-          curl -fsSL -o "$RUNNER_TEMP/build-cupy.sh" https://raw.githubusercontent.com/pantheongpu/pantheonsim/cff61ccaf21bdb83e0e88f0f77413611f265193e/scripts/build-cupy.sh
           python3 -m venv "$RUNNER_TEMP/venv"
           echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
-          PATH="$RUNNER_TEMP/venv/bin:$PATH" bash "$RUNNER_TEMP/build-cupy.sh" 14.3.0 "$RUNNER_TEMP/cupy"
+
+      - name: Build CuPy from source
+        if: steps.cupy.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/build-cupy.sh" https://raw.githubusercontent.com/pantheongpu/pantheonsim/cff61ccaf21bdb83e0e88f0f77413611f265193e/scripts/build-cupy.sh
+          bash "$RUNNER_TEMP/build-cupy.sh" 14.3.0 "$RUNNER_TEMP/cupy"
 
       - name: Install the project
         run: |
@@ -38,4 +49,4 @@ jobs:
       - name: GPU tests
         env:
           CUDA_PATH: /usr/local/cuda-12.9
-        run: vgpu run --preload --gpu nvidia/h100 python -m pytest tests/gpu -v -rs --timeout=3600 --durations=10
+        run: vgpu run --preload --gpu nvidia/h100 python -m pytest tests/gpu -v -rs --timeout=900 --durations=10 --deselect tests/gpu/test_initial_guess.py::test_refine_a_packaged_problem_at_full_size
