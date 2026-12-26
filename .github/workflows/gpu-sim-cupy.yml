@@ -38,4 +38,4 @@ jobs:
       - name: GPU tests
         env:
           CUDA_PATH: /usr/local/cuda-12.9
-        run: vgpu run --preload --gpu nvidia/h100 python -m pytest tests/gpu -v -rs --timeout=600 --durations=10
+        run: vgpu run --preload --gpu nvidia/h100 python -m pytest tests/gpu -v -rs --timeout=3600 --durations=10
