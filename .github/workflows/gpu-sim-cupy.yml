@@ -1,0 +1,41 @@
+name: GPU tests on a simulated H100
+
+# Fork trial: CuPy is built from source against the shared CUDA runtime, which the
+# pip wheels do not use. The simulator checks function, not timing.
+on:
+  push:
+    branches: [gpu-sim-cupy]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  gpu-sim:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pantheongpu/pantheonsim@cff61ccaf21bdb83e0e88f0f77413611f265193e
+        with:
+          gpu: nvidia/h100
+          cuda-toolkit: '12.9'
+
+      - name: Build CuPy from source
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/build-cupy.sh" https://raw.githubusercontent.com/pantheongpu/pantheonsim/cff61ccaf21bdb83e0e88f0f77413611f265193e/scripts/build-cupy.sh
+          python3 -m venv "$RUNNER_TEMP/venv"
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+          PATH="$RUNNER_TEMP/venv/bin:$PATH" bash "$RUNNER_TEMP/build-cupy.sh" 14.3.0 "$RUNNER_TEMP/cupy"
+
+      - name: Install the project
+        run: |
+          pip install -q "$RUNNER_TEMP"/cupy/cupy-*.whl
+          pip install -q . pytest pytest-timeout
+          pip list 2>/dev/null | grep -i '^cupy'
+
+      - name: GPU tests
+        env:
+          CUDA_PATH: /usr/local/cuda-12.9
+        run: vgpu run --preload --gpu nvidia/h100 python -m pytest tests/gpu -v -rs --timeout=600 --durations=10
